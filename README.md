@@ -87,6 +87,7 @@ The game has two backends sharing identical physics (AABB collision detection, o
 Gymnasium-compliant wrapper (env.py) with two observation modes:
 
 **State mode (used for PPO):** A 7-dimensional float vector — paddle_x, ball_x, ball_y, ball_dx, ball_dy, relative_x, bricks_ratio — normalized to [0, 1] for positions and progress, [-1, 1] for velocities and relative offset. Paired with MlpPolicy.
+
 **Pixel mode (used for DQN):** Raw 120x160x3 RGB frames from the headless renderer, then downscaled and frame-stacked (4 frames) to give the CNN velocity information. Paired with CnnPolicy.
 
 Action space: Discrete(3) — left, right, stay.
