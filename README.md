@@ -27,7 +27,7 @@ Training PPO and DQN agents to play a custom Breakout game, built from scratch i
 | Win Rate | 96-100% | 100% |
 | Mean Reward | 586 +/- 36 | 643 +/- 0 |
 | Bricks Cleared | 42.1 / ~46 avg | 50 / 50 |
-| Training Time | ~30 min (CPU) | ~2 hours (GPU recommended) |
+| Training Time | ~30 min | ~2 hours |
 | Total Steps | 6M | 2M |
 | Observation | 7D state vector | 4x84x84 grayscale frames |
 | Generalizes to new layouts | Yes | No |
