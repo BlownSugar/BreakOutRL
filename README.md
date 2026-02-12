@@ -29,7 +29,7 @@ Training PPO and DQN agents to play a custom Breakout game, built from scratch i
 | Bricks Cleared | 42.1 / ~46 avg | 50 / 50 |
 | Training Time | ~30 min (CPU) | ~2 hours (GPU recommended) |
 | Total Steps | 6M | 2M |
-| Observation | 7D state vector | 4x84x84 grayscale frames (channel-first) |
+| Observation | 7D state vector | 4x84x84 grayscale frames |
 | Generalizes to new layouts | Yes | No |
 
 PPO learns a ball-tracking policy that transfers across randomized layouts and ball angles. DQN finds a single optimal trajectory for a fixed layout and replays it perfectly every game, with literally zero reward variance across 200 test episodes. That turned out to be one of the more interesting findings from this project — more on it below.
