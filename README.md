@@ -29,7 +29,7 @@ Training PPO and DQN agents to play a custom Breakout game, built from scratch i
 | Bricks Cleared | 42.1 / ~46 avg | 50 / 50 |
 | Training Time | ~30 min (CPU) | ~2 hours (GPU recommended) |
 | Total Steps | 6M | 2M |
-| Observation | 7D state vector | 84x84x4 grayscale frames |
+| Observation | 7D state vector | 4x84x84 grayscale frames (channel-first) |
 | Generalizes to new layouts | Yes | No |
 
 PPO learns a ball-tracking policy that transfers across randomized layouts and ball angles. DQN finds a single optimal trajectory for a fixed layout and replays it perfectly every game, with literally zero reward variance across 200 test episodes. That turned out to be one of the more interesting findings from this project — more on it below.
@@ -86,8 +86,7 @@ The game has two backends sharing identical physics (AABB collision detection, o
 
 Gymnasium-compliant wrapper (env.py) with two observation modes:
 
-**State mode (used for PPO):** A 7-dimensional float vector — paddle_x, ball_x, ball_y, ball_dx, ball_dy, relative_x, bricks_ratio — all normalized to [-1, 1]. Paired with MlpPolicy.
-
+**State mode (used for PPO):** A 7-dimensional float vector — paddle_x, ball_x, ball_y, ball_dx, ball_dy, relative_x, bricks_ratio — normalized to [0, 1] for positions and progress, [-1, 1] for velocities and relative offset. Paired with MlpPolicy.
 **Pixel mode (used for DQN):** Raw 120x160x3 RGB frames from the headless renderer, then downscaled and frame-stacked (4 frames) to give the CNN velocity information. Paired with CnnPolicy.
 
 Action space: Discrete(3) — left, right, stay.
