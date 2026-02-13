@@ -1,6 +1,6 @@
 # BreakOut RL
 
-Training PPO and DQN agents to play a custom Breakout game, built from scratch in Python. The main goal was to understand the practical differences between on-policy and off-policy methods, state-based and pixel-based observations, and — most importantly — the gap between an agent that memorizes a solution and one that actually learns a generalizable skill.
+Training PPO and DQN agents to play a custom Breakout game, built from scratch in Python. The project started with DQN, which solved a static board perfectly — and then failed completely once randomization was introduced. The search for an agent that could actually generalize led to PPO with state observations, and the process surfaced practical lessons about algorithm selection, observation design, reward shaping, and the gap between memorization and genuine skill learning.
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.1+-ee4c2c?logo=pytorch&logoColor=white)
@@ -26,13 +26,13 @@ Training PPO and DQN agents to play a custom Breakout game, built from scratch i
 |---|---|---|
 | Win Rate | 96-100% | 100% |
 | Mean Reward | 586 +/- 36 | 643 +/- 0 |
-| Bricks Cleared | 42.1 / ~46 avg | 50 / 50 |
+| Bricks Cleared | 42.1 / ~42.5 avg | 50 / 50 |
 | Training Time | ~30 min | ~2 hours |
 | Total Steps | 6M | 2M |
 | Observation | 7D state vector | 4x84x84 grayscale frames |
 | Generalizes to new layouts | Yes | No |
 
-PPO learns a ball-tracking policy that transfers across randomized layouts and ball angles. DQN finds a single optimal trajectory for a fixed layout and replays it perfectly every game, with literally zero reward variance across 200 test episodes. That turned out to be one of the more interesting findings from this project — more on it below.
+These results reflect a development process, not a planned parallel comparison. The project started with DQN on a static layout, where it achieved flawless play by memorizing a single trajectory — literally zero reward variance across 200 test episodes. Adding randomization to test real generalization broke DQN entirely: it could not exceed 25% win rate even after extensive retraining. That failure motivated the switch to PPO, which learned a genuine ball-tracking policy that transfers across any layout.
 
 ## Quick Start
 
@@ -172,6 +172,18 @@ DQN learns more slowly overall, needing the full exploration schedule to discove
 
 Most of what made this project worthwhile came from things that broke, failed, or produced unexpected results.
 
+### The path from DQN to PPO
+
+The project started with DQN as the only algorithm. On a static board with a fixed brick layout and deterministic ball angles, DQN reached 100% win rate with zero variance — every episode played out identically. This raised the obvious question: was the agent playing Breakout, or replaying a recording?
+
+To find out, I added randomization — random brick gaps per row and random ball launch angles. The same trained agent dropped to 18% win rate. Retraining from scratch on the randomized environment did not help. After over 10 hours of cumulative training across multiple runs — with different reward functions, hyperparameter sweeps, and network sizes — DQN could not exceed ~25% win rate on randomized layouts.
+
+The problem was structural. DQN's replay buffer mixes transitions from many different layouts, and the Q-network cannot generalize across them well enough through pixel observations alone. A collision detection bug discovered during this process (covered below) was also silently capping the ceiling by making ball trajectories partially unpredictable. But even after fixing the physics, DQN on randomized layouts remained stuck.
+
+Switching to PPO addressed the core issue. On-policy data collection means every training batch reflects the current layout, with no stale transitions from past configurations. Initial PPO training used pixel observations, which plateaued around 60% win rate — the ball was too small at 84x84 resolution for reliable CNN detection. Replacing pixels with a 7D state vector removed the bottleneck, and PPO reached 96-100% win rate in about 30 minutes on CPU.
+
+The DQN model trained on the static layout is included in the final results because its zero-variance perfect play illustrates memorization vs generalization more clearly than any planned experiment could.
+
 ### Observation design had more impact than any hyperparameter change
 
 Early PPO training used pixel observations (84x84 grayscale, 4-frame stack). After several hours of training it plateaued around 60% win rate. The root cause was straightforward: the game renders at 1024x576, and after downscaling to 84x84 the ball (~16px originally) becomes roughly 1-2 pixels. Bilinear interpolation often destroys it entirely. The CNN had to learn to detect the ball from near-invisible cues before it could learn to track it, and that detection task ate most of the network capacity and training budget.
@@ -186,20 +198,18 @@ Replacing pixel input with a 7D state vector — giving the network direct acces
 
 For tasks where the relevant state can be extracted directly, there is no practical reason to force the agent to also solve a vision problem. Pixel-based training is valuable when state extraction is not possible, but it comes with a large cost in sample efficiency and performance ceiling.
 
-### The DQN agent memorized a fixed trajectory, not a strategy
+### DQN memorization vs PPO generalization
 
-This was the result that stood out the most. On a static layout, DQN achieved 100% win rate across 200 episodes with exactly zero variance — same reward, same episode length, same action sequence every time. It was not playing Breakout; it was replaying a recording.
-
-When tested on a randomized layout, the same agent dropped to 18% win rate. It had no mechanism for adapting to anything it had not memorized.
-
-PPO, trained on randomized layouts with state observations, reached 96-100% on any layout. Because each training rollout presented a different configuration, the policy had to learn the underlying skill (track ball, position paddle) rather than a specific sequence of moves.
+The cross-environment comparison captures the core finding:
 
 | Scenario | DQN | PPO |
 |---|---|---|
 | Static layout | 100% (std=0.0) | 100% (std=7.5) |
 | Randomized layout | 18% (std=107) | 96-100% (std=36) |
 
-Zero variance on a fixed test is actually a warning sign. It means the agent has found a single deterministic solution and is replaying it, which tells nothing about whether it has learned the task in any transferable sense.
+DQN on the static layout produced exactly zero variance across 200 test episodes — same reward, same episode length, same action sequence every time. PPO on the same static layout wins every game but with slight variation, because it is reacting to the ball rather than replaying a fixed motor sequence.
+
+Zero variance on a fixed test is a warning sign. It means the agent has found a single deterministic solution and is replaying it, which tells nothing about whether it has learned the task in any transferable sense.
 
 ### Dense reward shaping made things worse
 
@@ -225,9 +235,7 @@ The lesson: environment bugs that produce noisy but plausible behavior are the h
 
 ### PPO and DQN fit different environment types
 
-DQN uses a replay buffer, sampling past transitions uniformly to update the Q-network. In a randomized environment, the buffer contains transitions from many different layouts at once. With a 50K buffer and ~300-step episodes, that is roughly 170 different configurations mixed together. The Q-network tries to find one policy covering all of them, but pixel observations make each layout look different enough that this is hard.
-
-PPO collects fresh data each rollout and discards it after one update. Every training batch reflects the current policy on the current layout. There is no stale data problem.
+The architectural difference that mattered most was data freshness. DQN's replay buffer mixes transitions from many different layouts — an advantage in stable environments but a liability when the environment changes every episode. PPO discards data after each update, which is wasteful but means every training batch reflects the current layout with no stale transitions.
 
 | Aspect | PPO (state) | DQN (pixel) |
 |---|---|---|
@@ -237,7 +245,7 @@ PPO collects fresh data each rollout and discards it after one update. Every tra
 | Memory usage | ~200 MB | ~3 GB |
 | GPU needed | No | Recommended |
 
-DQN's replay buffer is an advantage in stable environments (better sample efficiency from data reuse) but a liability in changing ones. PPO wastes data by design but handles non-stationarity naturally.
+This tradeoff explains why DQN excelled on the static layout (replay gives free sample efficiency) and collapsed on randomized ones (replay poisons the training signal with outdated layout information).
 
 ### Other things that did not work
 
